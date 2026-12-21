@@ -2866,7 +2866,8 @@ async function loadSessionInfo(userId) {
 }
 
 // Koppelcodes (kk_...) voor andere apps, zoals Thuisbasis. Die geven alleen
-// toegang tot de boodschappenlijst van het kookboek waarvoor ze zijn gemaakt.
+// toegang tot de boodschappenlijst van het kookboek waarvoor ze zijn gemaakt,
+// en mogen het weekmenu van dat kookboek lezen (niet aanpassen).
 const INTEGRATION_PREFIX = 'kk_';
 const hashIntegrationToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
@@ -2876,7 +2877,9 @@ async function authenticate(req, _res, next) {
 
   const bearer = auth.split(' ')[1] || '';
   if (bearer.startsWith(INTEGRATION_PREFIX)) {
-    if (!req.path.startsWith('/api/shopping-list')) return next();
+    const allowed = req.path.startsWith('/api/shopping-list')
+      || (req.method === 'GET' && req.path === '/api/meal-plan');
+    if (!allowed) return next();
     try {
       const row = await dbCall(findIntegrationToken, hashIntegrationToken(bearer));
       if (row) {
