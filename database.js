@@ -379,6 +379,22 @@ async function initializeDatabase() {
     `);
     console.log('✅ Shopping list table created/verified');
 
+    // Koppelcodes voor andere apps (zoals Thuisbasis). Alleen de hash staat
+    // in de database; een code geeft uitsluitend toegang tot de boodschappenlijst
+    // van één kookboek.
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS integration_tokens (
+        id SERIAL PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        database_id INTEGER NOT NULL REFERENCES recipe_databases(id) ON DELETE CASCADE,
+        label TEXT,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        last_used_at TIMESTAMP
+      )
+    `);
+    console.log('✅ Integration tokens table created/verified');
+
     await pool.query(`
       CREATE TABLE IF NOT EXISTS crawler_index (
         id SERIAL PRIMARY KEY,
@@ -1127,6 +1143,56 @@ function buildShoppingItemKey(name) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ')
     .trim();
+}
+
+function createIntegrationToken(entry, callback) {
+  const { token_hash, user_id, database_id, label } = entry;
+  pool.query(
+    `INSERT INTO integration_tokens (token_hash, user_id, database_id, label)
+     VALUES ($1, $2, $3, $4) RETURNING id, created_at`,
+    [token_hash, user_id, database_id, label || null],
+    (err, result) => {
+      if (err) return callback(err);
+      callback(null, result.rows[0]);
+    }
+  );
+}
+
+function findIntegrationToken(tokenHash, callback) {
+  pool.query(
+    `UPDATE integration_tokens SET last_used_at = NOW()
+     WHERE token_hash = $1
+     RETURNING id, user_id, database_id`,
+    [tokenHash],
+    (err, result) => {
+      if (err) return callback(err);
+      callback(null, result.rows[0] || null);
+    }
+  );
+}
+
+function listIntegrationTokens(userId, callback) {
+  pool.query(
+    `SELECT t.id, t.label, t.created_at, t.last_used_at, rd.name AS database_name
+     FROM integration_tokens t JOIN recipe_databases rd ON rd.id = t.database_id
+     WHERE t.user_id = $1 ORDER BY t.created_at DESC`,
+    [userId],
+    (err, result) => {
+      if (err) return callback(err);
+      callback(null, result.rows || []);
+    }
+  );
+}
+
+function revokeIntegrationToken(entry, callback) {
+  pool.query(
+    'DELETE FROM integration_tokens WHERE id = $1 AND user_id = $2 RETURNING id',
+    [entry.id, entry.user_id],
+    (err, result) => {
+      if (err) return callback(err);
+      callback(null, (result.rows || []).length > 0);
+    }
+  );
 }
 
 function listShoppingListItems(entry, callback) {
@@ -2006,6 +2072,10 @@ module.exports = {
   upsertRecipeNote,
   deleteRecipeNote,
   listShoppingListItems,
+  createIntegrationToken,
+  findIntegrationToken,
+  listIntegrationTokens,
+  revokeIntegrationToken,
   addShoppingListItems,
   updateShoppingListItem,
   deleteShoppingListItem,
