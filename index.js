@@ -7410,3 +7410,48 @@ if (pendingResetToken && !getValidToken()) {
   showMsg('Kies een nieuw wachtwoord om verder te gaan.', true);
 }
 fetchAllRecipes(); // laad direct het overzicht bij paginalaad
+
+/* — Koppelcode voor Thuisbasis — */
+(() => {
+  const btn = document.getElementById('integrationTokenBtn');
+  const out = document.getElementById('integrationTokenOut');
+  const code = document.getElementById('integrationTokenCode');
+  const copy = document.getElementById('integrationTokenCopy');
+  if (!btn || !out || !code || !copy) return;
+
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    btn.textContent = 'Even geduld...';
+    try {
+      const res = await fetch(`${API_BASE}/api/integrations/tokens`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify(withActiveDatabaseBody({ label: 'Thuisbasis' }))
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.token) throw new Error(data.error || 'Kon geen koppelcode maken.');
+      code.textContent = data.token;
+      out.classList.remove('hidden');
+      btn.textContent = 'Nieuwe code maken';
+    } catch (err) {
+      btn.textContent = 'Maak koppelcode';
+      alert(err.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(code.textContent);
+      copy.textContent = 'Gekopieerd';
+      setTimeout(() => { copy.textContent = 'Kopieer'; }, 2000);
+    } catch (_err) {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const sel = window.getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+    }
+  });
+})();

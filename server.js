@@ -1700,6 +1700,10 @@ const {
   revokeDatabaseInvite,
   acceptPendingInvitesForUser,
   listShoppingListItems,
+  createIntegrationToken,
+  findIntegrationToken,
+  listIntegrationTokens,
+  revokeIntegrationToken,
   addShoppingListItems,
   updateShoppingListItem,
   deleteShoppingListItem,
@@ -2861,9 +2865,29 @@ async function loadSessionInfo(userId) {
   return info;
 }
 
+// Koppelcodes (kk_...) voor andere apps, zoals Thuisbasis. Die geven alleen
+// toegang tot de boodschappenlijst van het kookboek waarvoor ze zijn gemaakt.
+const INTEGRATION_PREFIX = 'kk_';
+const hashIntegrationToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
+
 async function authenticate(req, _res, next) {
   const auth = req.headers.authorization; // verwacht: "Bearer <token>"
   if (!auth) return next();
+
+  const bearer = auth.split(' ')[1] || '';
+  if (bearer.startsWith(INTEGRATION_PREFIX)) {
+    if (!req.path.startsWith('/api/shopping-list')) return next();
+    try {
+      const row = await dbCall(findIntegrationToken, hashIntegrationToken(bearer));
+      if (row) {
+        req.user = { id: row.user_id, viaIntegration: true };
+        req.integrationDatabaseId = row.database_id;
+      }
+    } catch (err) {
+      console.warn('⚠️ Koppelcode controleren mislukt:', err.message);
+    }
+    return next();
+  }
 
   let payload;
   try {
@@ -3852,7 +3876,7 @@ async function resolveDatabaseOwnerId(req) {
     err.statusCode = 401;
     throw err;
   }
-  const requested = parseRequestedOwnerId(req);
+  const requested = req.integrationDatabaseId || parseRequestedOwnerId(req);
   if (Number.isNaN(requested)) {
     const err = new Error('Ongeldige dbOwnerId.');
     err.statusCode = 400;
@@ -4881,6 +4905,49 @@ app.delete('/api/recipe-notes', async (req, res) => {
   } catch (err) {
     if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
     return res.status(400).json({ error: clientErrorMessage(err, 'Verwijderen van notitie mislukt.') });
+  }
+});
+
+// 12a. Koppelcodes voor andere apps (Thuisbasis). Alleen met een gewone login,
+// nooit met een koppelcode zelf.
+app.post('/api/integrations/tokens', async (req, res) => {
+  if (!req.user || req.user.viaIntegration) return res.status(401).json({ error: 'Je moet ingelogd zijn.' });
+  try {
+    const databaseId = await resolveDatabaseOwnerId(req);
+    const token = INTEGRATION_PREFIX + crypto.randomBytes(24).toString('base64url');
+    const label = String(req.body?.label || 'Thuisbasis').trim().slice(0, 60);
+    await dbCall(createIntegrationToken, {
+      token_hash: hashIntegrationToken(token),
+      user_id: req.user.id,
+      database_id: databaseId,
+      label
+    });
+    return res.json({ token });
+  } catch (err) {
+    if (err.statusCode) return res.status(err.statusCode).json({ error: err.message });
+    return res.status(500).json({ error: 'Kon geen koppelcode maken.' });
+  }
+});
+
+app.get('/api/integrations/tokens', async (req, res) => {
+  if (!req.user || req.user.viaIntegration) return res.status(401).json({ error: 'Je moet ingelogd zijn.' });
+  try {
+    return res.json(await dbCall(listIntegrationTokens, req.user.id));
+  } catch (err) {
+    return res.status(500).json({ error: 'Kon koppelingen niet ophalen.' });
+  }
+});
+
+app.delete('/api/integrations/tokens/:id', async (req, res) => {
+  if (!req.user || req.user.viaIntegration) return res.status(401).json({ error: 'Je moet ingelogd zijn.' });
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Ongeldige koppeling.' });
+  try {
+    const ok = await dbCall(revokeIntegrationToken, { id, user_id: req.user.id });
+    if (!ok) return res.status(404).json({ error: 'Koppeling niet gevonden.' });
+    return res.json({ message: 'Koppeling verwijderd.' });
+  } catch (err) {
+    return res.status(500).json({ error: 'Kon koppeling niet verwijderen.' });
   }
 });
 
