@@ -201,17 +201,6 @@
     Klik op <strong>“Voeg een recept toe”</strong> om te starten!
   </p>
 
-  <div class="integration-box">
-    <p class="integration-title">Koppel met Thuisbasis</p>
-    <p class="integration-sub">Zo zie je de boodschappenlijst en het weekmenu van je actieve kookboek ook in Thuisbasis.</p>
-    <button id="integrationTokenBtn" type="button" class="integration-btn">Maak koppelcode</button>
-    <div id="integrationTokenOut" class="integration-out hidden">
-      <code id="integrationTokenCode"></code>
-      <button id="integrationTokenCopy" type="button" class="integration-copy">Kopieer</button>
-      <p class="integration-hint">Plak deze code in Thuisbasis bij Instellingen &gt; Kookkeuze. Je ziet hem maar één keer.</p>
-    </div>
-  </div>
-
   <button id="logoutBtn" class="logout-btn">Uitloggen</button>
 </div>
 
@@ -1116,6 +1105,19 @@
             </div>
           </div>
         </div>
+
+        <details class="integration-box">
+          <summary>Koppel met Thuisbasis</summary>
+          <p class="integration-sub">Zie je boodschappenlijst en het recept van vandaag uit dit kookboek ook in Thuisbasis.</p>
+          <button id="integrationTokenBtn" type="button" class="overview-view-btn integration-btn">Maak koppelcode</button>
+          <div id="integrationTokenOut" class="integration-out hidden">
+            <div class="integration-code-row">
+              <code id="integrationTokenCode"></code>
+              <button id="integrationTokenCopy" type="button" class="integration-copy">Kopieer</button>
+            </div>
+            <p class="integration-hint">Plak hem in Thuisbasis bij Instellingen &gt; Kookkeuze. Je ziet hem maar één keer.</p>
+          </div>
+        </details>
 
         <!-- Alleen zichtbaar voor accounts waarvoor de server dit heeft aangezet. -->
         <div id="linkConvertPanel" class="share-panel link-convert hidden">
