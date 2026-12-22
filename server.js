@@ -2866,25 +2866,29 @@ async function loadSessionInfo(userId) {
 }
 
 // Koppelcodes (kk_...) voor andere apps, zoals Thuisbasis. Die geven alleen
-// toegang tot de boodschappenlijst van het kookboek waarvoor ze zijn gemaakt,
-// en mogen het weekmenu van dat kookboek lezen (niet aanpassen).
+// toegang tot het kookboek waarvoor ze zijn gemaakt: de boodschappenlijst, het
+// weekmenu en de receptenlijst (alleen lezen). De header X-Koppelcode laat de
+// andere app zien dat de code geldig is; zonder geldige code krijgt
+// /api/recipes namelijk de voorbeeldrecepten voor gasten terug.
 const INTEGRATION_PREFIX = 'kk_';
 const hashIntegrationToken = (token) => crypto.createHash('sha256').update(token).digest('hex');
 
-async function authenticate(req, _res, next) {
+async function authenticate(req, res, next) {
   const auth = req.headers.authorization; // verwacht: "Bearer <token>"
   if (!auth) return next();
 
   const bearer = auth.split(' ')[1] || '';
   if (bearer.startsWith(INTEGRATION_PREFIX)) {
     const allowed = req.path.startsWith('/api/shopping-list')
-      || (req.method === 'GET' && req.path === '/api/meal-plan');
+      || (['GET', 'PUT', 'DELETE'].includes(req.method) && req.path === '/api/meal-plan')
+      || (req.method === 'GET' && req.path === '/api/recipes');
     if (!allowed) return next();
     try {
       const row = await dbCall(findIntegrationToken, hashIntegrationToken(bearer));
       if (row) {
         req.user = { id: row.user_id, viaIntegration: true };
         req.integrationDatabaseId = row.database_id;
+        res.set('X-Koppelcode', 'ok');
       }
     } catch (err) {
       console.warn('⚠️ Koppelcode controleren mislukt:', err.message);
